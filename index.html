@@ -81,7 +81,7 @@
     </div>
     <div class="card"><div class="lang">Inglés</div>
       <div id="gate">
-        <p class="note">Primero lee el español solo, como si no existiera el inglés. ¿Se entiende una sola cosa? Si te queda alguna duda, recuérdala: si después el inglés te la resuelve, la respuesta es «Se puede entender de dos maneras».</p>
+        <p class="note">Primero lee el español solo, como si no existiera el inglés, y piensa qué responderías. Después mira el inglés.</p>
         <button class="big" id="reveal">Ya leí el español · mostrar el inglés</button>
       </div>
       <div class="text hidden" id="en"></div>
@@ -89,20 +89,11 @@
     </div>
 
     <div id="answerArea" class="hidden">
-    <div class="ask">¿El español dice lo mismo que el inglés?</div>
+    <div class="ask">¿La pregunta tiene el mismo sentido y le darías la misma respuesta?</div>
     <div class="btns three" id="step1">
-      <button class="big ok" data-v="O">Sí, dice lo mismo</button>
-      <button class="big no" data-v="NO">No</button>
+      <button class="big ok" data-v="O">Sí, misma respuesta</button>
+      <button class="big no" data-v="E">No, cambia la respuesta</button>
       <button class="big maybe" data-v="U">No estoy seguro</button>
-    </div>
-
-    <div id="step2" class="hidden">
-      <div class="ask">¿Qué tiene mal?</div>
-      <div class="btns" id="why">
-        <button data-v="E"><b>Error grave:</b> cambia un dato, el resultado o lo que se pregunta</button>
-        <button data-v="T"><b>Error leve:</b> algo está mal, pero por contexto se entiende igual</button>
-        <button data-v="A">Se puede entender de dos maneras</button>
-      </div>
     </div>
     </div>
 
@@ -164,7 +155,7 @@ const setName = new URLSearchParams(location.search).get("set") || "calibracion"
 let data = null, st = null, cur = 0, shownAt = 0, pending = null, activeSecs = 0, lastInput = Date.now();
 for (const ev of ["mousemove", "keydown", "scroll", "touchstart", "click"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
 setInterval(() => { if (document.visibilityState === "visible" && !$("item").classList.contains("hidden") && Date.now() - lastInput < 60000) activeSecs++; }, 1000);
-const key = () => "es-audit:" + setName;
+const key = () => "es-audit:v9:" + setName;
 
 function load() { try { return JSON.parse(localStorage.getItem(key())) || null; } catch (e) { return null; } }
 function save() {
@@ -232,13 +223,14 @@ function open(i) {
   $("rare").checked = !!(a && a.rare); $("rareWords").value = a ? (a.rareWords || "") : "";
   $("rareWords").classList.toggle("hidden", !$("rare").checked);
   $("saved").textContent = "";
-  for (const b of document.querySelectorAll("#step1 button, #why button")) b.classList.remove("sel");
-  $("step2").classList.add("hidden"); $("commentBox").classList.add("hidden");
+  for (const b of document.querySelectorAll("#step1 button")) b.classList.remove("sel");
+  $("commentBox").classList.add("hidden");
   if (a) {                          // show the earlier answer when reviewing
-    const top = a.code === "O" ? "O" : a.code === "U" ? "U" : "NO";
-    document.querySelector('#step1 button[data-v="' + top + '"]').classList.add("sel");
-    if (top === "NO") { $("step2").classList.remove("hidden"); document.querySelector('#why button[data-v="' + a.code + '"]').classList.add("sel"); }
-    if (top !== "O") { pending = a.code; openComment(top); }
+    const top = a.code;
+    if (top === "O" || top === "E" || top === "U") {
+      document.querySelector('#step1 button[data-v="' + top + '"]').classList.add("sel");
+      if (top !== "O") { pending = a.code; openComment(top); }
+    }
   }
   setRevealed(!!a);                // answered rows (review) open with both texts
   $("back").disabled = i === 0;
@@ -257,6 +249,8 @@ $("reveal").onclick = () => { setRevealed(true); };
 function openComment(top) {
   $("commentLabel").innerHTML = top === "U"
     ? '¿Qué te hace dudar? <span class="note">(opcional)</span>'
+    : top === "E"
+    ? '¿Qué parte la cambia? <span class="note">(opcional)</span>'
     : '¿Dónde está? <span class="note">(opcional)</span>';
   $("commentBox").classList.remove("hidden");
 }
@@ -278,13 +272,8 @@ for (const b of document.querySelectorAll("#step1 button")) b.onclick = () => {
   for (const x of document.querySelectorAll("#step1 button")) x.classList.toggle("sel", x === b);
   const v = b.dataset.v;
   if (v === "O") { $("comment").value = ""; return record("O"); }
-  if (v === "U") { $("step2").classList.add("hidden"); pending = "U"; openComment("U"); $("next").disabled = false; return; }
-  $("step2").classList.remove("hidden"); $("commentBox").classList.add("hidden"); pending = null;
-  for (const x of document.querySelectorAll("#why button")) x.classList.remove("sel");
-};
-for (const b of document.querySelectorAll("#why button")) b.onclick = () => {
-  for (const x of document.querySelectorAll("#why button")) x.classList.toggle("sel", x === b);
-  pending = b.dataset.v; openComment("NO");
+  if (v === "E") { pending = "E"; openComment("E"); $("next").disabled = false; return; }
+  if (v === "U") { pending = "U"; openComment("U"); $("next").disabled = false; return; }
 };
 $("next").onclick = () => { if (pending) record(pending); };
 $("comment").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (pending) record(pending); } });
@@ -332,10 +321,9 @@ addEventListener("keydown", (e) => {
   const tag = (document.activeElement && document.activeElement.tagName) || "";
   if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type === "text")) { if (e.key === "Enter" && tag === "INPUT") e.preventDefault(); return; }
   if (!$("gate").classList.contains("hidden")) { if (e.key === "Enter") { $("reveal").click(); e.preventDefault(); } return; }
-  const step2 = !$("step2").classList.contains("hidden") && !pending;
   if (["1", "2", "3"].includes(e.key)) {
     const i = +e.key - 1;
-    const list = step2 ? document.querySelectorAll("#why button") : document.querySelectorAll("#step1 button");
+    const list = document.querySelectorAll("#step1 button");
     list[i].click(); e.preventDefault();
   } else if (e.key === "Enter" && pending) { $("next").click(); e.preventDefault(); }
 });
@@ -364,9 +352,9 @@ $("sendPart").onclick = async () => {
   $("partMsg").textContent = (await sendToJuan()) ? "¡Listo! Tu avance le llegó a Juan 😊" : "No se pudo enviar. Revisa tu conexión e inténtalo otra vez.";
 };
 
-const LABEL = { O: "Dice lo mismo", E: "Error grave", T: "Error leve (se entiende por contexto)", A: "Se entiende de dos maneras", U: "No estoy seguro" };
+const LABEL = { O: "Misma respuesta", E: "Cambia la respuesta", T: "Error leve (se entiende por contexto)", A: "Ambigua (respuestas antiguas)", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit:v8|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
+  const lines = ["es-audit:v9|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));

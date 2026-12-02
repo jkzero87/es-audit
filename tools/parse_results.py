@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn the text an annotator sends (WhatsApp, email or the downloaded .txt) into a CSV.
 Usage: python3 tools/parse_results.py revision.txt > results.csv
-Codes: O same meaning, E meaning changed, A ambiguous, T wrong term, U not sure.
+Codes: O same answer, E answer changed, U not sure (T and A only in old answers).
 rare = 1 when the annotator flagged words they would not use or understand (regional/unnatural), with the words."""
 import csv, sys
 lines = [l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
