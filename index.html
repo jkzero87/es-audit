@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisión de traducciones</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#5f6b7a; --line:#dde2e8;
+          --ok:#1f8a4c; --no:#c0392b; --maybe:#8a6d1f; --accent:#2f5fd0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 120px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:12px 0; }
+  .lang { font-size:.8rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+  .text { white-space: pre-wrap; }
+  .progress { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:.9rem; }
+  .bar { flex:1; height:8px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); width:0; transition: width .2s; }
+  .ask { font-weight:700; font-size:1.15rem; margin: 18px 0 10px; }
+  .btns { display:grid; gap:10px; }
+  .btns.three { grid-template-columns: 1fr; }
+  @media (min-width: 560px) { .btns.three { grid-template-columns: 1.4fr 1fr 1fr; } }
+  button { font:inherit; border-radius:12px; border:2px solid var(--line); background:#fff; color:var(--ink);
+           padding:14px 16px; cursor:pointer; text-align:left; }
+  button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  button.big { font-weight:700; text-align:center; }
+  button.ok { border-color:var(--ok); color:var(--ok); }
+  button.no { border-color:var(--no); color:var(--no); }
+  button.maybe { border-color:var(--maybe); color:var(--maybe); }
+  button.sel { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:700; text-align:center; }
+  button.link { border:none; background:none; color:var(--accent); padding:8px 0; text-align:left; }
+  button:disabled { opacity:.45; cursor:default; }
+  textarea, input[type=text] { width:100%; font:inherit; padding:12px; border:2px solid var(--line); border-radius:10px; }
+  .hint { color:var(--muted); font-size:.9rem; margin:6px 0 0; }
+  .nav { display:flex; justify-content:space-between; align-items:center; margin-top:14px; }
+  .hidden { display:none !important; }
+  .summary td { padding:4px 12px 4px 0; }
+  .note { color:var(--muted); font-size:.92rem; }
+</style>
+</head>
+<body>
+<main>
+  <section id="loading" class="card">Cargando…</section>
+  <section id="error" class="card hidden"></section>
+
+  <!-- Inicio -->
+  <section id="start" class="hidden">
+    <h1>Revisión de traducciones</h1>
+    <div class="card">
+      <p>Vas a ver textos en <b>inglés</b> y su traducción al <b>español</b>. Solo dinos si dicen lo mismo.</p>
+      <p>No tienes que resolver nada ni saber de matemáticas. No uses traductores ni IA: lo que importa es tu criterio.</p>
+      <p class="note">Tu avance se guarda solo en este navegador. Puedes cerrar y volver cuando quieras.</p>
+      <label for="name"><b>Tu nombre</b></label>
+      <input type="text" id="name" autocomplete="name" placeholder="Nombre y apellido">
+      <div class="nav"><span class="note" id="count"></span><button class="primary" id="go">Empezar</button></div>
+    </div>
+  </section>
+
+  <!-- Fila -->
+  <section id="item" class="hidden">
+    <div class="progress"><span id="pos"></span><div class="bar"><div id="barfill"></div></div></div>
+    <div class="card"><div class="lang">Inglés</div><div class="text" id="en"></div></div>
+    <div class="card"><div class="lang">Español</div><div class="text" id="es"></div></div>
+
+    <div class="ask">¿El español dice lo mismo que el inglés?</div>
+    <div class="btns three" id="step1">
+      <button class="big ok" data-v="O">Sí, dice lo mismo</button>
+      <button class="big no" data-v="NO">No</button>
+      <button class="big maybe" data-v="U">No estoy seguro</button>
+    </div>
+
+    <div id="step2" class="hidden">
+      <div class="ask">¿Qué tiene mal?</div>
+      <div class="btns" id="why">
+        <button data-v="E">Cambia un dato, un número o lo que se pregunta</button>
+        <button data-v="A">Se puede entender de dos maneras</button>
+        <button data-v="T">Una palabra está mal, pero se entiende la idea</button>
+      </div>
+    </div>
+
+    <div id="commentBox" class="hidden">
+      <div class="ask" id="commentLabel">¿Qué palabra o frase? <span class="note">(opcional)</span></div>
+      <textarea id="comment" rows="2"></textarea>
+      <div class="nav"><span></span><button class="primary" id="next">Siguiente</button></div>
+    </div>
+
+    <div class="nav"><button class="link" id="back">← Anterior</button><span class="note" id="saved"></span></div>
+  </section>
+
+  <!-- Final -->
+  <section id="end" class="hidden">
+    <h1>¡Terminaste! Gracias.</h1>
+    <div class="card">
+      <p>Último paso: envíale tus respuestas a Juan.</p>
+      <div class="btns">
+        <button class="primary" id="wa">Enviar por WhatsApp</button>
+        <button id="mail">Enviar por correo</button>
+        <button id="copy">Copiar respuestas</button>
+        <button id="dl">Descargar archivo</button>
+      </div>
+      <p class="hint" id="copied"></p>
+    </div>
+    <div class="card"><table class="summary" id="sum"></table></div>
+    <button class="link" id="review">← Revisar mis respuestas</button>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- configuration -------------------------------------------------------
+const CONTACT_EMAIL = "";          // filled at publish time
+const CONTACT_WHATSAPP = "";       // international digits only, e.g. 57300...; empty = pick contact
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const show = (id) => { for (const s of ["loading","error","start","item","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
+const setName = new URLSearchParams(location.search).get("set") || "calibracion";
+let data = null, st = null, cur = 0, shownAt = 0, pending = null;
+const key = () => "es-audit:" + setName;
+
+function load() { try { return JSON.parse(localStorage.getItem(key())) || null; } catch (e) { return null; } }
+function save() {
+  try { localStorage.setItem(key(), JSON.stringify(st)); $("saved").textContent = "Guardado"; }
+  catch (e) { $("saved").textContent = "No se pudo guardar en este navegador"; }
+}
+
+async function init() {
+  if (!/^[a-z0-9_-]+$/.test(setName)) return fail("Conjunto no válido.");
+  try {
+    const r = await fetch("data/" + setName + ".json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    data = await r.json();
+  } catch (e) { return fail("No se pudo cargar el conjunto «" + setName + "»."); }
+  st = load() || { set: setName, name: "", started: null, finished: null, answers: {} };
+  $("name").value = st.name || "";
+  $("count").textContent = data.items.length + " textos · unos " + Math.max(1, Math.round(data.items.length * 1.2)) + " minutos";
+  const done = Object.keys(st.answers).length;
+  if (done > 0) $("go").textContent = done >= data.items.length ? "Ver resultado" : "Continuar (" + done + " de " + data.items.length + ")";
+  show("start");
+}
+function fail(msg) { $("error").textContent = msg; show("error"); }
+
+$("go").onclick = () => {
+  const n = $("name").value.trim();
+  if (!n) { $("name").focus(); $("name").style.borderColor = "#c0392b"; return; }
+  st.name = n; if (!st.started) st.started = new Date().toISOString(); save();
+  const firstOpen = data.items.findIndex(it => !st.answers[it.row]);
+  if (firstOpen === -1) return finish();
+  open(firstOpen);
+};
+
+function open(i) {
+  cur = i; pending = null;
+  const it = data.items[i], a = st.answers[it.row];
+  $("pos").textContent = "Texto " + (i + 1) + " de " + data.items.length;
+  $("barfill").style.width = (100 * Object.keys(st.answers).length / data.items.length) + "%";
+  $("en").textContent = it.en; $("es").textContent = it.es;
+  $("comment").value = a ? (a.comment || "") : "";
+  $("saved").textContent = "";
+  for (const b of document.querySelectorAll("#step1 button, #why button")) b.classList.remove("sel");
+  $("step2").classList.add("hidden"); $("commentBox").classList.add("hidden");
+  if (a) {                          // show the earlier answer when reviewing
+    const top = a.code === "O" ? "O" : a.code === "U" ? "U" : "NO";
+    document.querySelector('#step1 button[data-v="' + top + '"]').classList.add("sel");
+    if (top === "NO") { $("step2").classList.remove("hidden"); document.querySelector('#why button[data-v="' + a.code + '"]').classList.add("sel"); }
+    if (top !== "O") { pending = a.code; openComment(top); }
+  }
+  $("back").disabled = i === 0;
+  shownAt = performance.now();
+  show("item");
+}
+
+function openComment(top) {
+  $("commentLabel").innerHTML = top === "U"
+    ? '¿Qué te hace dudar? <span class="note">(opcional)</span>'
+    : '¿Qué palabra o frase? <span class="note">(opcional)</span>';
+  $("commentBox").classList.remove("hidden");
+}
+
+function record(code) {
+  const it = data.items[cur], prev = st.answers[it.row];
+  const secs = Math.round((performance.now() - shownAt) / 1000);
+  st.answers[it.row] = { code, comment: $("comment").value.trim(), secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
+  save();
+  const nextOpen = data.items.findIndex((x, k) => k > cur && !st.answers[x.row]);
+  const anyOpen = data.items.findIndex(x => !st.answers[x.row]);
+  if (nextOpen !== -1) open(nextOpen); else if (anyOpen !== -1) open(anyOpen); else finish();
+}
+
+for (const b of document.querySelectorAll("#step1 button")) b.onclick = () => {
+  for (const x of document.querySelectorAll("#step1 button")) x.classList.toggle("sel", x === b);
+  const v = b.dataset.v;
+  if (v === "O") { $("comment").value = ""; return record("O"); }
+  if (v === "U") { $("step2").classList.add("hidden"); pending = "U"; openComment("U"); $("next").disabled = false; return; }
+  $("step2").classList.remove("hidden"); $("commentBox").classList.add("hidden"); pending = null;
+  for (const x of document.querySelectorAll("#why button")) x.classList.remove("sel");
+};
+for (const b of document.querySelectorAll("#why button")) b.onclick = () => {
+  for (const x of document.querySelectorAll("#why button")) x.classList.toggle("sel", x === b);
+  pending = b.dataset.v; openComment("NO"); $("comment").focus();
+};
+$("next").onclick = () => { if (pending) record(pending); };
+$("back").onclick = () => { if (cur > 0) open(cur - 1); };
+$("review").onclick = () => open(0);
+
+const LABEL = { O: "Dice lo mismo", E: "Cambia un dato o lo que se pregunta", A: "Se entiende de dos maneras", T: "Una palabra está mal", U: "No estoy seguro" };
+function payload() {
+  const lines = ["es-audit|" + st.set + "|" + st.name + "|" + st.started + "|" + st.finished];
+  for (const it of data.items) {
+    const a = st.answers[it.row] || {};
+    lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " ")].join("|"));
+  }
+  return lines.join("\n");
+}
+function finish() {
+  st.finished = st.finished || new Date().toISOString(); save();
+  const c = {}; for (const a of Object.values(st.answers)) c[a.code] = (c[a.code] || 0) + 1;
+  const t = $("sum"); t.textContent = "";
+  for (const k of ["O", "E", "A", "T", "U"]) {
+    const tr = t.insertRow(); tr.insertCell().textContent = LABEL[k]; tr.insertCell().textContent = c[k] || 0;
+  }
+  $("barfill").style.width = "100%";
+  show("end");
+}
+$("wa").onclick = () => {
+  const txt = "Respuestas de revisión de traducciones (" + st.set + ")\n" + payload();
+  location.href = "https://wa.me/" + CONTACT_WHATSAPP + "?text=" + encodeURIComponent(txt);
+};
+$("mail").onclick = () => {
+  location.href = "mailto:" + CONTACT_EMAIL + "?subject=" + encodeURIComponent("Revisión de traducciones — " + st.set + " — " + st.name) + "&body=" + encodeURIComponent(payload());
+};
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(payload()); $("copied").textContent = "Copiado. Pégalo en un mensaje para Juan."; }
+  catch (e) { $("copied").textContent = "No se pudo copiar; usa Descargar archivo."; }
+};
+$("dl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([payload()], { type: "text/plain" }));
+  a.download = "revision_" + st.set + "_" + st.name.replace(/[^\p{L}\p{N}]+/gu, "_") + ".txt";
+  document.body.appendChild(a); a.click(); a.remove();
+};
+init();
+</script>
+</body>
+</html>
