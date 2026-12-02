@@ -56,7 +56,8 @@
       <p><b>¡Hola! Gracias de antemano por ayudarme con esto 😊</b> Tu revisión es parte de un proyecto de investigación de mi universidad para que la inteligencia artificial funcione mejor en español, y tu criterio hace una gran diferencia.</p>
       <p>Vas a ver textos en <b>inglés</b> y su traducción al <b>español</b>. Solo dinos si dicen lo mismo.</p>
       <p>No tienes que resolver nada ni saber de matemáticas. No uses traductores ni IA: lo que importa es tu criterio.</p>
-      <p class="note">Tu avance se guarda solo en este navegador. Puedes cerrar y volver cuando quieras.</p>
+      <p class="note"><b>Qué se envía y para qué:</b> tus respuestas, tus comentarios, el tiempo que tardas en cada texto y el nombre que escribas abajo se le envían a Juan automáticamente cada 10 textos y al terminar. Se usan solo para este estudio, y tu nombre aparecerá en los agradecimientos del artículo. Mientras tanto, tu avance se guarda en este navegador: puedes cerrar y volver cuando quieras.</p>
+      <label class="rare" style="border-top:none;color:var(--ink)"><input type="checkbox" id="consent"> Entiendo y acepto que mis respuestas se envíen a Juan para el estudio</label>
       <label for="name"><b>Tu nombre</b></label>
       <input type="text" id="name" autocomplete="name" placeholder="Nombre y apellido">
       <div class="nav"><span class="note" id="count"></span><button class="primary" id="go">Empezar</button></div>
@@ -107,8 +108,11 @@
         <button id="link">Guardar mi enlace para continuar después</button>
         <button id="sendPart">Enviar mi avance a Juan</button>
       </div>
+      <p class="hint" id="partMsg"></p>
+      <div>
+      </div>
       <p class="hint" id="linkMsg"></p>
-      <p class="note">Tu avance también queda guardado en este navegador. Si vas a seguir en otro celular o computador, usa tu enlace.</p>
+      <p class="note">Tu avance queda guardado en este navegador y se le envía a Juan en cada pausa. Si vas a seguir en otro celular o computador, usa tu enlace.</p>
     </div>
   </section>
 
@@ -116,14 +120,12 @@
   <section id="end" class="hidden">
     <h1>¡Terminaste! Mil gracias por tu tiempo 😊</h1>
     <div class="card">
-      <p>Último paso: envíale tus respuestas a Juan.</p>
+      <p id="endMsg">Enviando tus respuestas…</p>
       <div class="btns">
-        <button class="primary" id="wa">Enviar por WhatsApp</button>
-        <button id="mail">Enviar por correo</button>
-        <button id="copy">Copiar respuestas</button>
-        <button id="dl">Descargar archivo</button>
+        <button class="primary" id="sendEnd">Enviar a Juan</button>
       </div>
       <p class="hint" id="copied"></p>
+      <p class="note">¿No funcionó el envío? <button class="link" id="copy">Copiar respuestas</button> y pégalas en un mensaje para Juan.</p>
     </div>
     <div class="card"><table class="summary" id="sum"></table></div>
     <button class="link" id="review">← Revisar mis respuestas</button>
@@ -133,8 +135,9 @@
 <script>
 "use strict";
 // ---- configuration -------------------------------------------------------
-const CONTACT_EMAIL = "";          // filled at publish time
-const CONTACT_WHATSAPP = "";       // international digits only, e.g. 57300...; empty = pick contact
+// Answers go to a Google Form owned by Juan; it stores them in his Google Sheet. No account needed to send.
+const FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdaAHDCPoux-vqmffOXJoyTSevnFTWbknV6NViCf29ABjdnNA/formResponse";
+const ENTRY_NAME = "entry.1858736405", ENTRY_ANSWERS = "entry.1943566277";
 // ---------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ["loading","error","start","item","pause","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
@@ -163,6 +166,7 @@ async function init() {
     history.replaceState(null, "", location.pathname + "?set=" + setName);
   }
   $("name").value = st.name || "";
+  $("consent").checked = !!st.consent;
   $("count").textContent = data.items.length + " textos · unos " + Math.max(1, Math.round(data.items.length * 1.2)) + " minutos";
   const done = Object.keys(st.answers).length;
   if (done > 0) $("go").textContent = done >= data.items.length ? "Ver resultado" : "Continuar (" + done + " de " + data.items.length + ")";
@@ -173,6 +177,8 @@ function fail(msg) { $("error").textContent = msg; show("error"); }
 $("go").onclick = () => {
   const n = $("name").value.trim();
   if (!n) { $("name").focus(); $("name").style.borderColor = "#c0392b"; return; }
+  if (!$("consent").checked) { $("consent").focus(); $("consent").parentElement.style.color = "#c0392b"; return; }
+  st.consent = new Date().toISOString();
   st.name = n; if (!st.started) st.started = new Date().toISOString(); save();
   const firstOpen = data.items.findIndex(it => !st.answers[it.row]);
   if (firstOpen === -1) return finish();
@@ -262,6 +268,8 @@ function pauseScreen() {
   const done = Object.keys(st.answers).length, n = data.items.length;
   $("pauseMsg").textContent = "Llevas " + done + " de " + n + " textos. Te faltan " + (n - done) + ".";
   $("linkMsg").textContent = "";
+  $("partMsg").textContent = "";
+  if ((st.lastSentCount || 0) < done) sendToJuan().then(ok => { if (ok) $("partMsg").textContent = "Tu avance se guardó y le llegó a Juan ✓"; });
   show("pause");
 }
 $("pauseBtn").onclick = pauseScreen;
@@ -274,9 +282,20 @@ $("link").onclick = async () => {
   try { await navigator.clipboard.writeText(url); $("linkMsg").textContent = "Enlace copiado. Guárdalo o envíatelo por WhatsApp; ábrelo para seguir donde ibas."; }
   catch (e) { $("linkMsg").textContent = url; }
 };
-$("sendPart").onclick = () => {
-  const txt = "Avance de revisión de traducciones (" + st.set + ")\n" + payload();
-  location.href = "https://wa.me/" + CONTACT_WHATSAPP + "?text=" + encodeURIComponent(txt);
+async function sendToJuan() {
+  if (!st.consent) return false;
+  const body = new URLSearchParams();
+  body.append(ENTRY_NAME, st.name + " · " + st.set);
+  body.append(ENTRY_ANSWERS, payload());
+  try {
+    await fetch(FORM_URL, { method: "POST", mode: "no-cors", body });
+    st.lastSent = new Date().toISOString(); st.lastSentCount = Object.keys(st.answers).length; save();
+    return true;
+  } catch (e) { return false; }
+}
+$("sendPart").onclick = async () => {
+  $("partMsg").textContent = "Enviando…";
+  $("partMsg").textContent = (await sendToJuan()) ? "¡Listo! Tu avance le llegó a Juan 😊" : "No se pudo enviar. Revisa tu conexión e inténtalo otra vez.";
 };
 
 const LABEL = { O: "Dice lo mismo", E: "Cambia un dato o lo que se pregunta", A: "Se entiende de dos maneras", T: "Una palabra está mal", U: "No estoy seguro" };
@@ -298,24 +317,20 @@ function finish() {
   const rr = t.insertRow(); rr.insertCell().textContent = "Con palabras poco naturales"; rr.insertCell().textContent = Object.values(st.answers).filter(a => a.rare).length;
   $("barfill").style.width = "100%";
   show("end");
+  sendEnd();
 }
-$("wa").onclick = () => {
-  const txt = "Respuestas de revisión de traducciones (" + st.set + ")\n" + payload();
-  location.href = "https://wa.me/" + CONTACT_WHATSAPP + "?text=" + encodeURIComponent(txt);
-};
-$("mail").onclick = () => {
-  location.href = "mailto:" + CONTACT_EMAIL + "?subject=" + encodeURIComponent("Revisión de traducciones — " + st.set + " — " + st.name) + "&body=" + encodeURIComponent(payload());
-};
+async function sendEnd() {
+  $("endMsg").textContent = "Enviando tus respuestas…";
+  const ok = await sendToJuan();
+  $("endMsg").textContent = ok ? "¡Listo! Tus respuestas le llegaron a Juan 😊" : "No se pudo enviar. Revisa tu conexión y toca «Enviar a Juan».";
+  $("sendEnd").textContent = ok ? "Enviar otra vez" : "Enviar a Juan";
+}
+$("sendEnd").onclick = sendEnd;
 $("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(payload()); $("copied").textContent = "Copiado. Pégalo en un mensaje para Juan."; }
   catch (e) { $("copied").textContent = "No se pudo copiar; usa Descargar archivo."; }
 };
-$("dl").onclick = () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([payload()], { type: "text/plain" }));
-  a.download = "revision_" + st.set + "_" + st.name.replace(/[^\p{L}\p{N}]+/gu, "_") + ".txt";
-  document.body.appendChild(a); a.click(); a.remove();
-};
+
 init();
 </script>
 </body>
