@@ -155,7 +155,7 @@ const setName = new URLSearchParams(location.search).get("set") || "calibracion"
 let data = null, st = null, cur = 0, shownAt = 0, pending = null, activeSecs = 0, lastInput = Date.now();
 for (const ev of ["mousemove", "keydown", "scroll", "touchstart", "click"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
 setInterval(() => { if (document.visibilityState === "visible" && !$("item").classList.contains("hidden") && Date.now() - lastInput < 60000) activeSecs++; }, 1000);
-const key = () => "es-audit:" + setName;
+const key = () => "es-audit:v9:" + setName;
 
 function load() { try { return JSON.parse(localStorage.getItem(key())) || null; } catch (e) { return null; } }
 function save() {
@@ -354,7 +354,7 @@ $("sendPart").onclick = async () => {
 
 const LABEL = { O: "Misma respuesta", E: "Cambia la respuesta", T: "Error leve (se entiende por contexto)", A: "Ambigua (respuestas antiguas)", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit:v8|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
+  const lines = ["es-audit:v9|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));
