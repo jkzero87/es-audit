@@ -75,13 +75,20 @@
     <div class="progress"><span id="pos"></span><div class="bar"><div id="barfill"></div></div></div>
     <div class="tools"><label><input type="checkbox" id="hl" checked> Resaltar números y comparaciones</label><span class="hidden" id="kbdHint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> para responder · <kbd>Enter</kbd> siguiente</span></div>
     <div class="pair" id="pair">
-    <div class="card"><div class="lang">Inglés</div><div class="text" id="en"></div></div>
     <div class="card"><div class="lang">Español</div><div class="text" id="es"></div>
       <label class="rare"><input type="checkbox" id="rare"> Hay palabras que yo no usaría o no entendería</label>
       <input type="text" id="rareWords" class="hidden" placeholder="¿Cuáles? (por ejemplo: paletas, acaudalados)">
     </div>
+    <div class="card"><div class="lang">Inglés</div>
+      <div id="gate">
+        <p class="note">Primero lee el español solo, como si no existiera el inglés. ¿Se entiende una sola cosa? Si te queda alguna duda, recuérdala: si después el inglés te la resuelve, la respuesta es «Se puede entender de dos maneras».</p>
+        <button class="big" id="reveal">Ya leí el español · mostrar el inglés</button>
+      </div>
+      <div class="text hidden" id="en"></div>
+    </div>
     </div>
 
+    <div id="answerArea" class="hidden">
     <div class="ask">¿El español dice lo mismo que el inglés?</div>
     <div class="btns three" id="step1">
       <button class="big ok" data-v="O">Sí, dice lo mismo</button>
@@ -96,6 +103,7 @@
         <button data-v="T"><b>Error leve:</b> algo está mal, pero por contexto se entiende igual</button>
         <button data-v="A">Se puede entender de dos maneras</button>
       </div>
+    </div>
     </div>
 
     <div id="commentBox" class="hidden">
@@ -232,11 +240,19 @@ function open(i) {
     if (top === "NO") { $("step2").classList.remove("hidden"); document.querySelector('#why button[data-v="' + a.code + '"]').classList.add("sel"); }
     if (top !== "O") { pending = a.code; openComment(top); }
   }
+  setRevealed(!!a);                // answered rows (review) open with both texts
   $("back").disabled = i === 0;
   $("fwd").classList.toggle("hidden", !a);           // only while reviewing an answered row
   shownAt = performance.now(); activeSecs = 0;
   show("item");
 }
+
+function setRevealed(on) {
+  $("gate").classList.toggle("hidden", on);
+  $("en").classList.toggle("hidden", !on);
+  $("answerArea").classList.toggle("hidden", !on);
+}
+$("reveal").onclick = () => { setRevealed(true); };
 
 function openComment(top) {
   $("commentLabel").innerHTML = top === "U"
@@ -315,6 +331,7 @@ addEventListener("keydown", (e) => {
   if ($("item").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = (document.activeElement && document.activeElement.tagName) || "";
   if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type === "text")) { if (e.key === "Enter" && tag === "INPUT") e.preventDefault(); return; }
+  if (!$("gate").classList.contains("hidden")) { if (e.key === "Enter") { $("reveal").click(); e.preventDefault(); } return; }
   const step2 = !$("step2").classList.contains("hidden") && !pending;
   if (["1", "2", "3"].includes(e.key)) {
     const i = +e.key - 1;
@@ -349,7 +366,7 @@ $("sendPart").onclick = async () => {
 
 const LABEL = { O: "Dice lo mismo", E: "Error grave", T: "Error leve (se entiende por contexto)", A: "Se entiende de dos maneras", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit:v7|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
+  const lines = ["es-audit:v8|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));
