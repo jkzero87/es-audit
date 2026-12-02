@@ -5,7 +5,7 @@ Codes: O same meaning, E meaning changed, A ambiguous, T wrong term, U not sure.
 rare = 1 when the annotator flagged words they would not use or understand (regional/unnatural), with the words."""
 import csv, sys
 lines = [l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
-head = next(l for l in lines if l.startswith("es-audit|"))
+head = next(l for l in lines if l.startswith("es-audit"))
 _, set_, name, started, finished = head.split("|", 4)
 w = csv.writer(sys.stdout)
 w.writerow(["set", "annotator", "status", "row", "code", "seconds", "comment", "rare", "rare_words"])

@@ -37,6 +37,12 @@
   .hint { color:var(--muted); font-size:.9rem; margin:6px 0 0; }
   .nav { display:flex; justify-content:space-between; align-items:center; margin-top:14px; }
   .hidden { display:none !important; }
+  .pair { display:grid; gap:12px; }
+  @media (min-width: 900px) { main.wide { max-width: 1180px; } .pair { grid-template-columns: 1fr 1fr; } .pair .card { margin:0; } }
+  mark { background:#fff1a8; color:inherit; border-radius:3px; padding:0 1px; }
+  .hl-off mark { background:none; padding:0; }
+  .tools { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:10px 0 0; color:var(--muted); font-size:.9rem; }
+  kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:.8rem; background:#fff; }
   .rare { display:flex; gap:10px; align-items:center; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); color:var(--muted); font-size:.95rem; cursor:pointer; }
   .rare input { width:20px; height:20px; }
   #rareWords { margin-top:8px; }
@@ -67,10 +73,13 @@
   <!-- Fila -->
   <section id="item" class="hidden">
     <div class="progress"><span id="pos"></span><div class="bar"><div id="barfill"></div></div></div>
+    <div class="tools"><label><input type="checkbox" id="hl" checked> Resaltar números y comparaciones</label><span class="hidden" id="kbdHint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> para responder · <kbd>Enter</kbd> siguiente</span></div>
+    <div class="pair" id="pair">
     <div class="card"><div class="lang">Inglés</div><div class="text" id="en"></div></div>
     <div class="card"><div class="lang">Español</div><div class="text" id="es"></div>
       <label class="rare"><input type="checkbox" id="rare"> Hay palabras que yo no usaría o no entendería</label>
       <input type="text" id="rareWords" class="hidden" placeholder="¿Cuáles? (por ejemplo: paletas, acaudalados)">
+    </div>
     </div>
 
     <div class="ask">¿El español dice lo mismo que el inglés?</div>
@@ -83,15 +92,17 @@
     <div id="step2" class="hidden">
       <div class="ask">¿Qué tiene mal?</div>
       <div class="btns" id="why">
-        <button data-v="E">Cambia un dato, un número o lo que se pregunta</button>
+        <button data-v="E"><b>Error grave:</b> cambia un dato, el resultado o lo que se pregunta</button>
+        <button data-v="T"><b>Error leve:</b> algo está mal, pero por contexto se entiende igual</button>
         <button data-v="A">Se puede entender de dos maneras</button>
-        <button data-v="T">Una palabra está mal, pero se entiende la idea</button>
       </div>
     </div>
 
     <div id="commentBox" class="hidden">
-      <div class="ask" id="commentLabel">¿Qué palabra o frase? <span class="note">(opcional)</span></div>
+      <div class="ask" id="commentLabel">¿Dónde está? <span class="note">(opcional)</span></div>
+      <p class="hint">Selecciona las palabras en el texto con el mouse o el dedo y toca «Usar selección», o escríbelo.</p>
       <textarea id="comment" rows="2"></textarea>
+      <button class="link" id="useSel">+ Usar selección</button>
       <div class="nav"><span></span><button class="primary" id="next">Siguiente</button></div>
     </div>
 
@@ -142,7 +153,9 @@ const ENTRY_NAME = "entry.1858736405", ENTRY_ANSWERS = "entry.1943566277";
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ["loading","error","start","item","pause","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
 const setName = new URLSearchParams(location.search).get("set") || "calibracion";
-let data = null, st = null, cur = 0, shownAt = 0, pending = null;
+let data = null, st = null, cur = 0, shownAt = 0, pending = null, activeSecs = 0, lastInput = Date.now();
+for (const ev of ["mousemove", "keydown", "scroll", "touchstart", "click"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true });
+setInterval(() => { if (document.visibilityState === "visible" && !$("item").classList.contains("hidden") && Date.now() - lastInput < 60000) activeSecs++; }, 1000);
 const key = () => "es-audit:" + setName;
 
 function load() { try { return JSON.parse(localStorage.getItem(key())) || null; } catch (e) { return null; } }
@@ -172,6 +185,22 @@ async function init() {
   if (done > 0) $("go").textContent = done >= data.items.length ? "Ver resultado" : "Continuar (" + done + " de " + data.items.length + ")";
   show("start");
 }
+const HL_EN = ["twice","half","double","triple","times","more","less","fewer","each","every","per","total","only","at least","at most","remaining","rest","long","wide","tall","high","faster","slower","before","after","ago","later","percent","quarter","third","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","twenty","hundred","thousand","not"];
+const HL_ES = ["doble","triple","mitad","veces","más","menos","cada","total","solo","sólo","al menos","como mucho","restante","restantes","resto","largo","ancho","alto","rápido","lento","antes","después","hace","por ciento","cuarta","cuarto","tercio","tercera","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","veinte","cien","mil","no"];
+function hlRegex(words) {
+  const w = words.slice().sort((a, b) => b.length - a.length).map(x => x.replace(/ /g, "\\s+"));
+  return new RegExp("(\\$?\\d+(?:[.,]\\d+)*(?:\\s?%)?|(?<![\\p{L}])(?:" + w.join("|") + ")(?![\\p{L}]))", "giu");
+}
+const RX_EN = hlRegex(HL_EN), RX_ES = hlRegex(HL_ES);
+function paint(el, text, rx) {           // text nodes + <mark> only: data never becomes markup
+  el.textContent = ""; let last = 0; rx.lastIndex = 0; let m;
+  while ((m = rx.exec(text))) {
+    if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const k = document.createElement("mark"); k.textContent = m[0]; el.appendChild(k);
+    last = m.index + m[0].length; if (m[0].length === 0) rx.lastIndex++;
+  }
+  if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
 function fail(msg) { $("error").textContent = msg; show("error"); }
 
 $("go").onclick = () => {
@@ -190,7 +219,7 @@ function open(i) {
   const it = data.items[i], a = st.answers[it.row];
   $("pos").textContent = "Texto " + (i + 1) + " de " + data.items.length;
   $("barfill").style.width = (100 * Object.keys(st.answers).length / data.items.length) + "%";
-  $("en").textContent = it.en; $("es").textContent = it.es;
+  paint($("en"), it.en, RX_EN); paint($("es"), it.es, RX_ES);
   $("comment").value = a ? (a.comment || "") : "";
   $("rare").checked = !!(a && a.rare); $("rareWords").value = a ? (a.rareWords || "") : "";
   $("rareWords").classList.toggle("hidden", !$("rare").checked);
@@ -205,20 +234,20 @@ function open(i) {
   }
   $("back").disabled = i === 0;
   $("fwd").classList.toggle("hidden", !a);           // only while reviewing an answered row
-  shownAt = performance.now();
+  shownAt = performance.now(); activeSecs = 0;
   show("item");
 }
 
 function openComment(top) {
   $("commentLabel").innerHTML = top === "U"
     ? '¿Qué te hace dudar? <span class="note">(opcional)</span>'
-    : '¿Qué palabra o frase? <span class="note">(opcional)</span>';
+    : '¿Dónde está? <span class="note">(opcional)</span>';
   $("commentBox").classList.remove("hidden");
 }
 
 function record(code) {
   const it = data.items[cur], prev = st.answers[it.row];
-  const secs = Math.round((performance.now() - shownAt) / 1000);
+  const secs = activeSecs;
   st.answers[it.row] = { code, comment: $("comment").value.trim(), rare: $("rare").checked, rareWords: $("rare").checked ? $("rareWords").value.trim() : "", secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
   save();
   const done = Object.keys(st.answers).length;
@@ -239,9 +268,10 @@ for (const b of document.querySelectorAll("#step1 button")) b.onclick = () => {
 };
 for (const b of document.querySelectorAll("#why button")) b.onclick = () => {
   for (const x of document.querySelectorAll("#why button")) x.classList.toggle("sel", x === b);
-  pending = b.dataset.v; openComment("NO"); $("comment").focus();
+  pending = b.dataset.v; openComment("NO");
 };
 $("next").onclick = () => { if (pending) record(pending); };
+$("comment").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (pending) record(pending); } });
 $("back").onclick = () => { if (cur > 0) open(cur - 1); };
 function goForward() {
   if (cur + 1 < data.items.length) return open(cur + 1);
@@ -273,6 +303,25 @@ function pauseScreen() {
   show("pause");
 }
 $("pauseBtn").onclick = pauseScreen;
+document.querySelector("main").classList.add("wide");
+try { if (localStorage.getItem("es-audit:hl") === "0") { $("hl").checked = false; $("pair").classList.add("hl-off"); } } catch (e) {}
+$("hl").onchange = () => { $("pair").classList.toggle("hl-off", !$("hl").checked); try { localStorage.setItem("es-audit:hl", $("hl").checked ? "1" : "0"); } catch (e) {} };
+if (matchMedia("(hover: hover)").matches) $("kbdHint").classList.remove("hidden");
+$("useSel").onclick = () => {
+  const t = String(getSelection() || "").trim(); if (!t) return;
+  $("comment").value = ($("comment").value ? $("comment").value + " · " : "") + t; getSelection().removeAllRanges();
+};
+addEventListener("keydown", (e) => {
+  if ($("item").classList.contains("hidden") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (tag === "TEXTAREA" || (tag === "INPUT" && document.activeElement.type === "text")) { if (e.key === "Enter" && tag === "INPUT") e.preventDefault(); return; }
+  const step2 = !$("step2").classList.contains("hidden") && !pending;
+  if (["1", "2", "3"].includes(e.key)) {
+    const i = +e.key - 1;
+    const list = step2 ? document.querySelectorAll("#why button") : document.querySelectorAll("#step1 button");
+    list[i].click(); e.preventDefault();
+  } else if (e.key === "Enter" && pending) { $("next").click(); e.preventDefault(); }
+});
 $("rare").onchange = () => { $("rareWords").classList.toggle("hidden", !$("rare").checked); if ($("rare").checked) $("rareWords").focus(); };
 $("resume").onclick = () => { const i = data.items.findIndex(x => !st.answers[x.row]); if (i === -1) finish(); else open(i); };
 $("link").onclick = async () => {
@@ -298,9 +347,9 @@ $("sendPart").onclick = async () => {
   $("partMsg").textContent = (await sendToJuan()) ? "¡Listo! Tu avance le llegó a Juan 😊" : "No se pudo enviar. Revisa tu conexión e inténtalo otra vez.";
 };
 
-const LABEL = { O: "Dice lo mismo", E: "Cambia un dato o lo que se pregunta", A: "Se entiende de dos maneras", T: "Una palabra está mal", U: "No estoy seguro" };
+const LABEL = { O: "Dice lo mismo", E: "Error grave", T: "Error leve (se entiende por contexto)", A: "Se entiende de dos maneras", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
+  const lines = ["es-audit:v7|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));
@@ -311,7 +360,7 @@ function finish() {
   st.finished = st.finished || new Date().toISOString(); save();
   const c = {}; for (const a of Object.values(st.answers)) c[a.code] = (c[a.code] || 0) + 1;
   const t = $("sum"); t.textContent = "";
-  for (const k of ["O", "E", "A", "T", "U"]) {
+  for (const k of ["O", "E", "T", "A", "U"]) {
     const tr = t.insertRow(); tr.insertCell().textContent = LABEL[k]; tr.insertCell().textContent = c[k] || 0;
   }
   const rr = t.insertRow(); rr.insertCell().textContent = "Con palabras poco naturales"; rr.insertCell().textContent = Object.values(st.answers).filter(a => a.rare).length;
