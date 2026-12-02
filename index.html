@@ -87,7 +87,22 @@
       <div class="nav"><span></span><button class="primary" id="next">Siguiente</button></div>
     </div>
 
-    <div class="nav"><button class="link" id="back">← Anterior</button><span class="note" id="saved"></span></div>
+    <div class="nav"><button class="link" id="back">← Anterior</button><span class="note" id="saved"></span><button class="link" id="pauseBtn">Pausar</button></div>
+  </section>
+
+  <!-- Pausa -->
+  <section id="pause" class="hidden">
+    <h1 id="pauseTitle">Puedes parar aquí</h1>
+    <div class="card">
+      <p id="pauseMsg"></p>
+      <div class="btns">
+        <button class="primary" id="resume">Seguir revisando</button>
+        <button id="link">Guardar mi enlace para continuar después</button>
+        <button id="sendPart">Enviar mi avance a Juan</button>
+      </div>
+      <p class="hint" id="linkMsg"></p>
+      <p class="note">Tu avance también queda guardado en este navegador. Si vas a seguir en otro celular o computador, usa tu enlace.</p>
+    </div>
   </section>
 
   <!-- Final -->
@@ -115,7 +130,7 @@ const CONTACT_EMAIL = "";          // filled at publish time
 const CONTACT_WHATSAPP = "";       // international digits only, e.g. 57300...; empty = pick contact
 // ---------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
-const show = (id) => { for (const s of ["loading","error","start","item","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
+const show = (id) => { for (const s of ["loading","error","start","item","pause","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
 const setName = new URLSearchParams(location.search).get("set") || "calibracion";
 let data = null, st = null, cur = 0, shownAt = 0, pending = null;
 const key = () => "es-audit:" + setName;
@@ -134,6 +149,12 @@ async function init() {
     data = await r.json();
   } catch (e) { return fail("No se pudo cargar el conjunto «" + setName + "»."); }
   st = load() || { set: setName, name: "", started: null, finished: null, answers: {} };
+  const r = new URLSearchParams(location.search).get("r");
+  if (r) {
+    const imp = decodeLink(r);
+    if (imp && Object.keys(imp.answers).length >= Object.keys(st.answers).length) { st = imp; save(); }
+    history.replaceState(null, "", location.pathname + "?set=" + setName);
+  }
   $("name").value = st.name || "";
   $("count").textContent = data.items.length + " textos · unos " + Math.max(1, Math.round(data.items.length * 1.2)) + " minutos";
   const done = Object.keys(st.answers).length;
@@ -184,6 +205,8 @@ function record(code) {
   const secs = Math.round((performance.now() - shownAt) / 1000);
   st.answers[it.row] = { code, comment: $("comment").value.trim(), secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
   save();
+  const done = Object.keys(st.answers).length;
+  if (!prev && done < data.items.length && done % 10 === 0) return pauseScreen();
   const nextOpen = data.items.findIndex((x, k) => k > cur && !st.answers[x.row]);
   const anyOpen = data.items.findIndex(x => !st.answers[x.row]);
   if (nextOpen !== -1) open(nextOpen); else if (anyOpen !== -1) open(anyOpen); else finish();
@@ -205,9 +228,42 @@ $("next").onclick = () => { if (pending) record(pending); };
 $("back").onclick = () => { if (cur > 0) open(cur - 1); };
 $("review").onclick = () => open(0);
 
+function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64u(b) { b = b.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return decodeURIComponent(escape(atob(b))); }
+function linkFor() {
+  const a = data.items.filter(it => st.answers[it.row]).map(it => { const x = st.answers[it.row]; return [it.row, x.code, x.secs, x.comment || ""]; });
+  return location.origin + location.pathname + "?set=" + setName + "&r=" + b64u(JSON.stringify({ n: st.name, s: st.started, a }));
+}
+function decodeLink(r) {
+  try {
+    const o = JSON.parse(unb64u(r)); const answers = {};
+    for (const [row, code, secs, comment] of o.a) if ("OEATU".includes(code)) answers[row] = { code, secs: +secs || 0, comment: String(comment || ""), at: null };
+    return { set: setName, name: String(o.n || ""), started: o.s || null, finished: null, answers };
+  } catch (e) { return null; }
+}
+function pauseScreen() {
+  const done = Object.keys(st.answers).length, n = data.items.length;
+  $("pauseMsg").textContent = "Llevas " + done + " de " + n + " textos. Te faltan " + (n - done) + ".";
+  $("linkMsg").textContent = "";
+  show("pause");
+}
+$("pauseBtn").onclick = pauseScreen;
+$("resume").onclick = () => { const i = data.items.findIndex(x => !st.answers[x.row]); if (i === -1) finish(); else open(i); };
+$("link").onclick = async () => {
+  const url = linkFor();
+  const msg = "Mi enlace para seguir la revisión de traducciones: " + url;
+  if (navigator.share) { try { await navigator.share({ text: msg }); return; } catch (e) {} }
+  try { await navigator.clipboard.writeText(url); $("linkMsg").textContent = "Enlace copiado. Guárdalo o envíatelo por WhatsApp; ábrelo para seguir donde ibas."; }
+  catch (e) { $("linkMsg").textContent = url; }
+};
+$("sendPart").onclick = () => {
+  const txt = "Avance de revisión de traducciones (" + st.set + ")\n" + payload();
+  location.href = "https://wa.me/" + CONTACT_WHATSAPP + "?text=" + encodeURIComponent(txt);
+};
+
 const LABEL = { O: "Dice lo mismo", E: "Cambia un dato o lo que se pregunta", A: "Se entiende de dos maneras", T: "Una palabra está mal", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit|" + st.set + "|" + st.name + "|" + st.started + "|" + st.finished];
+  const lines = ["es-audit|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " ")].join("|"));
