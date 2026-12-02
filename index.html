@@ -94,7 +94,7 @@
       <div class="nav"><span></span><button class="primary" id="next">Siguiente</button></div>
     </div>
 
-    <div class="nav"><button class="link" id="back">← Anterior</button><span class="note" id="saved"></span><button class="link" id="pauseBtn">Pausar</button></div>
+    <div class="nav"><button class="link" id="back">← Anterior</button><span class="note" id="saved"></span><button class="link" id="pauseBtn">Pausar</button><button class="link" id="fwd">Siguiente →</button></div>
   </section>
 
   <!-- Pausa -->
@@ -198,6 +198,7 @@ function open(i) {
     if (top !== "O") { pending = a.code; openComment(top); }
   }
   $("back").disabled = i === 0;
+  $("fwd").classList.toggle("hidden", !a);           // only while reviewing an answered row
   shownAt = performance.now();
   show("item");
 }
@@ -215,7 +216,8 @@ function record(code) {
   st.answers[it.row] = { code, comment: $("comment").value.trim(), rare: $("rare").checked, rareWords: $("rare").checked ? $("rareWords").value.trim() : "", secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
   save();
   const done = Object.keys(st.answers).length;
-  if (!prev && done < data.items.length && done % 10 === 0) return pauseScreen();
+  if (prev) return goForward();                     // reviewing: go to the next row, whatever its state
+  if (done < data.items.length && done % 10 === 0) return pauseScreen();
   const nextOpen = data.items.findIndex((x, k) => k > cur && !st.answers[x.row]);
   const anyOpen = data.items.findIndex(x => !st.answers[x.row]);
   if (nextOpen !== -1) open(nextOpen); else if (anyOpen !== -1) open(anyOpen); else finish();
@@ -235,6 +237,12 @@ for (const b of document.querySelectorAll("#why button")) b.onclick = () => {
 };
 $("next").onclick = () => { if (pending) record(pending); };
 $("back").onclick = () => { if (cur > 0) open(cur - 1); };
+function goForward() {
+  if (cur + 1 < data.items.length) return open(cur + 1);
+  const anyOpen = data.items.findIndex(x => !st.answers[x.row]);
+  if (anyOpen !== -1) open(anyOpen); else finish();
+}
+$("fwd").onclick = goForward;
 $("review").onclick = () => open(0);
 
 function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
