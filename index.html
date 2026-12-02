@@ -37,6 +37,9 @@
   .hint { color:var(--muted); font-size:.9rem; margin:6px 0 0; }
   .nav { display:flex; justify-content:space-between; align-items:center; margin-top:14px; }
   .hidden { display:none !important; }
+  .rare { display:flex; gap:10px; align-items:center; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); color:var(--muted); font-size:.95rem; cursor:pointer; }
+  .rare input { width:20px; height:20px; }
+  #rareWords { margin-top:8px; }
   .summary td { padding:4px 12px 4px 0; }
   .note { color:var(--muted); font-size:.92rem; }
 </style>
@@ -64,7 +67,10 @@
   <section id="item" class="hidden">
     <div class="progress"><span id="pos"></span><div class="bar"><div id="barfill"></div></div></div>
     <div class="card"><div class="lang">Inglés</div><div class="text" id="en"></div></div>
-    <div class="card"><div class="lang">Español</div><div class="text" id="es"></div></div>
+    <div class="card"><div class="lang">Español</div><div class="text" id="es"></div>
+      <label class="rare"><input type="checkbox" id="rare"> Hay palabras que yo no usaría o no entendería</label>
+      <input type="text" id="rareWords" class="hidden" placeholder="¿Cuáles? (por ejemplo: paletas, acaudalados)">
+    </div>
 
     <div class="ask">¿El español dice lo mismo que el inglés?</div>
     <div class="btns three" id="step1">
@@ -180,6 +186,8 @@ function open(i) {
   $("barfill").style.width = (100 * Object.keys(st.answers).length / data.items.length) + "%";
   $("en").textContent = it.en; $("es").textContent = it.es;
   $("comment").value = a ? (a.comment || "") : "";
+  $("rare").checked = !!(a && a.rare); $("rareWords").value = a ? (a.rareWords || "") : "";
+  $("rareWords").classList.toggle("hidden", !$("rare").checked);
   $("saved").textContent = "";
   for (const b of document.querySelectorAll("#step1 button, #why button")) b.classList.remove("sel");
   $("step2").classList.add("hidden"); $("commentBox").classList.add("hidden");
@@ -204,7 +212,7 @@ function openComment(top) {
 function record(code) {
   const it = data.items[cur], prev = st.answers[it.row];
   const secs = Math.round((performance.now() - shownAt) / 1000);
-  st.answers[it.row] = { code, comment: $("comment").value.trim(), secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
+  st.answers[it.row] = { code, comment: $("comment").value.trim(), rare: $("rare").checked, rareWords: $("rare").checked ? $("rareWords").value.trim() : "", secs: (prev ? prev.secs : 0) + secs, at: new Date().toISOString() };
   save();
   const done = Object.keys(st.answers).length;
   if (!prev && done < data.items.length && done % 10 === 0) return pauseScreen();
@@ -232,13 +240,13 @@ $("review").onclick = () => open(0);
 function b64u(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
 function unb64u(b) { b = b.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "="; return decodeURIComponent(escape(atob(b))); }
 function linkFor() {
-  const a = data.items.filter(it => st.answers[it.row]).map(it => { const x = st.answers[it.row]; return [it.row, x.code, x.secs, x.comment || ""]; });
+  const a = data.items.filter(it => st.answers[it.row]).map(it => { const x = st.answers[it.row]; return [it.row, x.code, x.secs, x.comment || "", x.rare ? 1 : 0, x.rareWords || ""]; });
   return location.origin + location.pathname + "?set=" + setName + "&r=" + b64u(JSON.stringify({ n: st.name, s: st.started, a }));
 }
 function decodeLink(r) {
   try {
     const o = JSON.parse(unb64u(r)); const answers = {};
-    for (const [row, code, secs, comment] of o.a) if ("OEATU".includes(code)) answers[row] = { code, secs: +secs || 0, comment: String(comment || ""), at: null };
+    for (const [row, code, secs, comment, rare, rareWords] of o.a) if ("OEATU".includes(code)) answers[row] = { code, secs: +secs || 0, comment: String(comment || ""), rare: !!rare, rareWords: String(rareWords || ""), at: null };
     return { set: setName, name: String(o.n || ""), started: o.s || null, finished: null, answers };
   } catch (e) { return null; }
 }
@@ -249,6 +257,7 @@ function pauseScreen() {
   show("pause");
 }
 $("pauseBtn").onclick = pauseScreen;
+$("rare").onchange = () => { $("rareWords").classList.toggle("hidden", !$("rare").checked); if ($("rare").checked) $("rareWords").focus(); };
 $("resume").onclick = () => { const i = data.items.findIndex(x => !st.answers[x.row]); if (i === -1) finish(); else open(i); };
 $("link").onclick = async () => {
   const url = linkFor();
@@ -267,7 +276,7 @@ function payload() {
   const lines = ["es-audit|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
-    lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " ")].join("|"));
+    lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));
   }
   return lines.join("\n");
 }
@@ -278,6 +287,7 @@ function finish() {
   for (const k of ["O", "E", "A", "T", "U"]) {
     const tr = t.insertRow(); tr.insertCell().textContent = LABEL[k]; tr.insertCell().textContent = c[k] || 0;
   }
+  const rr = t.insertRow(); rr.insertCell().textContent = "Con palabras poco naturales"; rr.insertCell().textContent = Object.values(st.answers).filter(a => a.rare).length;
   $("barfill").style.width = "100%";
   show("end");
 }
