@@ -148,6 +148,9 @@
 // Answers go to a Google Form owned by Juan; it stores them in his Google Sheet. No account needed to send.
 const FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdaAHDCPoux-vqmffOXJoyTSevnFTWbknV6NViCf29ABjdnNA/formResponse";
 const ENTRY_NAME = "entry.1858736405", ENTRY_ANSWERS = "entry.1943566277";
+// Per-annotator token from the link (?t=...). Only URL-safe tokens are kept; missing or malformed => t=none.
+// The localStorage key does NOT depend on the token: opening the token link keeps saved progress.
+const ANNOT_TOKEN = (() => { const t = new URLSearchParams(location.search).get("t") || ""; return /^[A-Za-z0-9_-]{1,64}$/.test(t) ? t : "none"; })();
 // ---------------------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const s of ["loading","error","start","item","pause","end"]) $(s).classList.toggle("hidden", s !== id); window.scrollTo(0,0); };
@@ -354,7 +357,7 @@ $("sendPart").onclick = async () => {
 
 const LABEL = { O: "Misma respuesta", E: "Cambia la respuesta", T: "Error leve (se entiende por contexto)", A: "Ambigua (respuestas antiguas)", U: "No estoy seguro" };
 function payload() {
-  const lines = ["es-audit:v9|" + st.set + "|" + st.name + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
+  const lines = ["es-audit:v9|" + st.set + "|" + st.name + "|t=" + ANNOT_TOKEN + "|" + st.started + "|" + (st.finished || "parcial:" + Object.keys(st.answers).length + "/" + data.items.length)];
   for (const it of data.items) {
     const a = st.answers[it.row] || {};
     lines.push([it.row, a.code || "", a.secs || 0, (a.comment || "").replace(/[|\n\r]+/g, " "), a.rare ? "R:" + (a.rareWords || "").replace(/[|\n\r]+/g, " ") : ""].join("|"));
