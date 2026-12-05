@@ -9,7 +9,12 @@ import csv, sys
 def parse_text(text):
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     head = next(l for l in lines if l.startswith("es-audit"))
-    _, set_, name, started, finished = head.split("|", 4)
+    parts = head.split("|")
+    # header: es-audit[:vN] | set | name | [t=token |] started | finished
+    if len(parts) >= 6 and parts[3].startswith("t="):
+        set_, name, started, finished = parts[1], parts[2], parts[4], parts[5]
+    else:
+        _, set_, name, started, finished = parts[:5]
     rows = []
     for l in lines[lines.index(head) + 1:]:
         parts = l.split("|", 4)
