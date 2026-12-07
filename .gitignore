@@ -3,3 +3,4 @@ __pycache__/
 anotacion/tokens.local.csv
 anotacion/*.csv
 scratch/
+anotacion/
